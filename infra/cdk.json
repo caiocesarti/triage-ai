@@ -1,0 +1,10 @@
+{
+  "app": "npx ts-node --prefer-ts-exts bin/triageai.ts",
+  "context": {
+    "projectName": "triageai",
+    "domain": "example.com",
+    "subdomain": "triageai.example.com",
+    "bedrockRegion": "us-east-1",
+    "@aws-cdk/core:newStyleStackSynthesis": true
+  }
+}

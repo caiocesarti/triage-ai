@@ -1,0 +1,69 @@
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap");
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --color-bg: #09090b; /* zinc-950 */
+  --color-surface: #18181b; /* zinc-900 */
+  --color-surface-hover: #27272a; /* zinc-800 */
+  --color-border: #27272a;
+  --color-text: #f4f4f5; /* zinc-100 */
+  --color-text-secondary: #a1a1aa; /* zinc-400 */
+  --color-brand: #06b6d4; /* cyan-500 */
+  --color-brand-hover: #0891b2; /* cyan-600 */
+  --color-urgency-alta: #f87171; /* red-400 */
+  --color-urgency-media: #fbbf24; /* amber-400 */
+  --color-urgency-baixa: #4ade80; /* green-400 */
+}
+
+body {
+  background-color: var(--color-bg);
+  color: var(--color-text);
+  font-family: "Inter", system-ui, sans-serif;
+}
+
+/* Scrollbar estilizada sênior */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--color-border);
+  border-radius: 8px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--color-surface-hover);
+}
+
+/* Utility classes para badges de urgência */
+.badge {
+  @apply inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium;
+}
+.badge-alta {
+  @apply bg-red-500/20 text-red-400;
+}
+.badge-media {
+  @apply bg-amber-500/20 text-amber-400;
+}
+.badge-baixa {
+  @apply bg-green-500/20 text-green-400;
+}
+
+/* Status badges (mantidas para compatibilidade com o layout de detalhes) */
+.status-pending {
+  @apply bg-cyan-500/10 text-cyan-400 border border-cyan-500/20;
+}
+.status-classified {
+  @apply bg-blue-500/10 text-blue-400 border border-blue-500/20;
+}
+.status-approved {
+  @apply bg-emerald-500/10 text-emerald-400 border border-white/10;
+}
+.status-sent {
+  @apply bg-violet-500/10 text-violet-400 border border-violet-500/20;
+}

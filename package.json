@@ -1,0 +1,23 @@
+{
+  "name": "triageai-root",
+  "version": "1.0.0",
+  "private": true,
+  "description": "TriageAI — AWS Serverless & Bedrock Architecture Lab",
+  "scripts": {
+    "dev": "npm --prefix frontend run dev",
+    "synth": "npm --prefix infra run cdk -- synth",
+    "deploy": "npm --prefix infra run cdk -- deploy --all",
+    "test": "npm --prefix backend/lambdas/email-ingest test",
+    "install:all": "npm install && npm install --prefix frontend && npm install --prefix infra && npm install --prefix backend/lambdas/api && npm install --prefix backend/lambdas/classify-and-suggest && npm install --prefix backend/lambdas/email-ingest && npm install --prefix backend/lambdas/faq-processor",
+    "security:sca": "npm audit --audit-level=high && npm audit --prefix frontend --audit-level=high && npm audit --prefix infra --audit-level=high && npm audit --prefix backend/lambdas/api --audit-level=high && npm audit --prefix backend/lambdas/classify-and-suggest --audit-level=high && npm audit --prefix backend/lambdas/email-ingest --audit-level=high && npm audit --prefix backend/lambdas/faq-processor --audit-level=high",
+    "security:sast": "eslint \"backend/lambdas/**/*.ts\" \"infra/**/*.ts\" \"frontend/**/*.{ts,tsx}\"",
+    "security:all": "npm run security:sca && npm run security:sast"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.10.0",
+    "esbuild": "^0.28.2",
+    "eslint": "^9.10.0",
+    "eslint-plugin-security": "^3.0.1",
+    "typescript-eslint": "^8.5.0"
+  }
+}
