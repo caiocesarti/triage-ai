@@ -194,10 +194,13 @@ export default function IntegrationsPage() {
       {/* Header & Status Bar */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 mb-8">
         <div>
-          <div className="flex items-center gap-3 mb-2">
+          <div className="flex items-center gap-3 mb-2 flex-wrap">
             <h1 className="text-3xl font-bold text-white tracking-tight">Partner Integrations</h1>
             <span className="bg-emerald-500/10 text-emerald-300 text-xs font-semibold px-2.5 py-1 rounded-full border border-white/10">
               AI Middleware
+            </span>
+            <span className="bg-amber-500/10 text-amber-300 text-xs font-semibold px-2.5 py-1 rounded-full border border-amber-500/20">
+              Conceptual UI · localStorage
             </span>
           </div>
           <p className="text-slate-400 text-sm max-w-2xl leading-relaxed">
@@ -499,7 +502,7 @@ export default function IntegrationsPage() {
                   <svg className="w-4 h-4 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
                   </svg>
-                  <span>Copiar</span>
+                  <span>Copy</span>
                 </button>
               </div>
             </div>
@@ -535,7 +538,7 @@ export default function IntegrationsPage() {
                   <svg className="w-4 h-4 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
                   </svg>
-                  <span>Copiar</span>
+                  <span>Copy</span>
                 </button>
               </div>
             </div>
@@ -596,7 +599,7 @@ export default function IntegrationsPage() {
                   {isTesting ? (
                     <>
                       <div className="w-3.5 h-3.5 border-2 border-slate-950 border-t-transparent rounded-full animate-spin" />
-                      <span>Enviando...</span>
+                      <span>Sending...</span>
                     </>
                   ) : (
                     <>
@@ -621,7 +624,7 @@ export default function IntegrationsPage() {
                     </span>
                     {testResult.success && (
                       <Link href="/dashboard" className="text-emerald-400 hover:underline font-sans font-semibold">
-                        Ver na Inbox →
+                        View in Inbox →
                       </Link>
                     )}
                   </div>
@@ -761,7 +764,7 @@ export default function IntegrationsPage() {
                   {isTesting ? (
                     <>
                       <div className="w-3.5 h-3.5 border-2 border-slate-950 border-t-transparent rounded-full animate-spin" />
-                      <span>Enviando...</span>
+                      <span>Sending...</span>
                     </>
                   ) : (
                     <>
@@ -786,7 +789,7 @@ export default function IntegrationsPage() {
                     </span>
                     {testResult.success && (
                       <Link href="/dashboard" className="text-emerald-400 hover:underline font-sans font-semibold">
-                        Ver na Inbox →
+                        View in Inbox →
                       </Link>
                     )}
                   </div>
@@ -1098,6 +1101,7 @@ export default function IntegrationsPage() {
                 <button
                   onClick={() => copyToClipboard(`curl -X POST "${INGEST_URL}" \\
   -H "Content-Type: application/json" \\
+  -H "Authorization: Bearer <WEBHOOK_TOKEN>" \\
   -d '{
     "source": "API",
     "from": "cliente@exemplo.com",
@@ -1115,6 +1119,7 @@ export default function IntegrationsPage() {
               <pre className="p-4 bg-slate-950 border border-white/10 rounded-xl text-xs font-mono text-emerald-300 overflow-x-auto leading-relaxed">
 {`curl -X POST "${INGEST_URL}" \\
   -H "Content-Type: application/json" \\
+  -H "Authorization: Bearer <WEBHOOK_TOKEN>" \\
   -d '{
     "source": "API",
     "from": "cliente@exemplo.com",
@@ -1155,7 +1160,7 @@ export default function IntegrationsPage() {
                     <tr>
                       <td className="p-3 font-mono font-bold text-emerald-400">POST</td>
                       <td className="p-3 font-mono text-white">/emails/{'{emailId}'}/approve</td>
-                      <td className="p-3">Approves suggested response and sends email via Amazon SES</td>
+                      <td className="p-3">Persists operator approval in DynamoDB (outbound dispatch stub in prototype)</td>
                     </tr>
                   </tbody>
                 </table>

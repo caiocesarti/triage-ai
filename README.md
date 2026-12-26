@@ -10,16 +10,21 @@
       <img src="https://github.com/caiocesarti/triage-ai/actions/workflows/ci.yml/badge.svg" alt="DevSecOps CI" />
     </a>
   </p>
-  <p><strong>Copiloto de IA para triagem de suporte com aprovação humana (Human-in-the-Loop) — protótipo Serverless em AWS CDK + Amazon Bedrock</strong></p>
+  <p><strong>Produto fictício / laboratório Serverless em AWS CDK + Amazon Bedrock — conceito de add-on de triagem com IA de baixo custo (Human-in-the-Loop) para PMEs</strong></p>
 </div>
 
-> **Status do Ambiente (FinOps):** Protótipo / laboratório arquitetural em AWS CDK (TypeScript) e Next.js. Todos os recursos na AWS foram **intencionalmente destruídos (`cdk destroy`)** para custo ativo zero; a validação contínua ocorre via GitHub Actions offline (`npm ci`, SCA runtime, SAST, `tsc`, Vitest e `cdk synth` + `cdk-nag`).
+> **Contexto & FinOps (Transparência):** Projeto conceitual e independente criado para estudo prático — inspirado em um desafio de hackathon AWS (ao qual o Brasil não era elegível, mas que construí por conta própria para aprofundar AWS CDK, Amazon Bedrock, FinOps e DevSecOps). Todos os recursos na AWS foram **intencionalmente destruídos (`cdk destroy`)** para custo ativo zero; a validação contínua ocorre via GitHub Actions offline (`npm ci`, SCA runtime, SAST, `tsc`, Vitest e `cdk synth` + `cdk-nag`).
 
 ---
 
-## 🎯 Visão Geral
+## 🎯 Visão Geral & Tese de Negócio (Frugal Architect)
 
-Equipes enxutas de suporte lidam com caixas de entrada cheias de dúvidas repetitivas sem priorização de urgência ou risco de churn. Em vez de bots autônomos propensos a alucinação, o **TriageAI** atua como **copiloto Human-in-the-Loop**: recebe tickets via webhook autenticado, classifica urgência, sentimento e risco de cancelamento com **Amazon Bedrock (`amazon.nova-lite-v1:0`)**, gera um rascunho ancorado na base de FAQ/PDFs da empresa e exige revisão e aprovação humana no painel antes de qualquer envio.
+Pequenas e médias empresas que já usam ferramentas consolidadas de suporte (como **Zendesk** ou **Gmail/Workspace**) frequentemente esbarram no **custo elevado dos add-ons nativos de IA**, normalmente cobrados por assento/agente em planos Enterprise.
+
+O **TriageAI** propõe explorar, como laboratório arquitetural, um **add-on / middleware serverless *pay-per-use*** focado em **Human-in-the-Loop** (evitando bots autônomos propensos a alucinação):
+
+- **Fluxo proposto:** recebe tickets via webhook autenticado (`source: ZENDESK | GMAIL | API`), classifica urgência, sentimento e risco de churn com **Amazon Bedrock (`amazon.nova-lite-v1:0`)**, gera rascunho ancorado na base de FAQ/PDFs e exige aprovação humana no painel.
+- **Tese FinOps (baixo custo por design):** arquitetura 100% *pay-per-use* no CDK (`API Gateway`, `Lambda`, `DynamoDB PAY_PER_REQUEST`, `S3`, `SQS`, `Bedrock Nova Lite`), **sem servidores ociosos 24/7, sem NAT Gateway e sem cluster vetorial fixo** (usando *In-Context Grounding* para bases enxutas). O objetivo é manter o custo variável proporcional ao volume de tickets, e não ao número de licenças/assentos.
 
 ---
 
@@ -159,7 +164,8 @@ npm run dev
 
 | Dimensão | Estado Atual no Protótipo | Evolução para Produção (Day 2) |
 |---|---|---|
-| **Envio de Respostas** | `POST /emails/{id}/approve` grava `approved` no DynamoDB e loga `[DISPATCH][STUB]` | Conectores reais via Amazon SES, Zendesk API ou Gmail API |
+| **Triagem & Retorno (Add-on)** | Webhook grava `pending` e classificação (`/classify`) é acionada sob demanda no painel; `/approve` grava `approved` e loga `[DISPATCH][STUB]` | Classificação automática na ingestão (SQS/EventBridge/Streams) + escrita de volta na Zendesk API, Amazon SES ou Gmail API |
+| **UI Conceitual (`frontend/`)** | Landing page ([page.tsx](frontend/app/page.tsx)) e toggles de integrações (`localStorage`) são mockups conceituais do produto fictício (sem billing, SES ou OAuth reais) | Fluxos reais de OAuth/webhooks por tenant e painel desacoplado de copy conceitual |
 | **Multi-tenancy** | `api` usa Cognito `claims.sub`; demais Lambdas e prefixo S3 operam sobre `"default"` | Isolamento unificado por `TENANT#<orgId>` em todas as Lambdas, credenciais e prefixos S3 |
 | **Sessão Frontend** | Cookie `triageai_session` com `httpOnly: false`; `/api/auth/me` sem validação criptográfica de JWT | BFF server-side com cookie `httpOnly`, `SameSite=Strict` e validação JWT Cognito |
 | **Borda & Webhooks** | Throttling básico no stage REST API e Bearer token no Secrets Manager | AWS WAF, Usage Plans por rota e validação HMAC SHA-256 nos webhooks de parceiros |

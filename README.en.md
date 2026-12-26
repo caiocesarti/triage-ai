@@ -10,16 +10,21 @@
       <img src="https://github.com/caiocesarti/triage-ai/actions/workflows/ci.yml/badge.svg" alt="DevSecOps CI" />
     </a>
   </p>
-  <p><strong>AI copilot for customer support triage with human approval (Human-in-the-Loop) — Serverless prototype in AWS CDK + Amazon Bedrock</strong></p>
+  <p><strong>Fictional product / Serverless AWS CDK + Amazon Bedrock lab — low-cost Human-in-the-Loop AI triage add-on concept for SMBs</strong></p>
 </div>
 
-> **Environment Status (FinOps):** Functional prototype / architectural lab built with AWS CDK (TypeScript) and Next.js. All AWS resources were **intentionally torn down (`cdk destroy`)** to maintain zero active cloud spend; continuous validation runs offline via GitHub Actions (`npm ci`, runtime SCA, SAST, `tsc`, Vitest, and `cdk synth` + `cdk-nag`).
+> **Context & FinOps (Transparency):** Independent conceptual lab built for hands-on learning — inspired by an AWS hackathon challenge (not regionally eligible for Brazil, so built independently to practice AWS CDK, Amazon Bedrock, FinOps, and DevSecOps). All AWS resources were **intentionally torn down (`cdk destroy`)** to maintain zero active cloud spend; continuous validation runs offline via GitHub Actions (`npm ci`, runtime SCA, SAST, `tsc`, Vitest, and `cdk synth` + `cdk-nag`).
 
 ---
 
-## 🎯 Overview
+## 🎯 Overview & Business Thesis (Frugal Architect)
 
-Small support teams deal with overflowing inboxes filled with repetitive questions and no systematic urgency or churn-risk triage. Instead of autonomous bots prone to hallucinations, **TriageAI** acts as a **Human-in-the-Loop copilot**: it ingests tickets through an authenticated webhook, classifies urgency, sentiment, and churn risk with **Amazon Bedrock (`amazon.nova-lite-v1:0`)**, drafts a reply grounded in the company's FAQ/PDF knowledge base, and requires human review and approval before any outbound dispatch.
+Small and mid-sized teams already running established support tools (such as **Zendesk** or **Gmail/Workspace**) often face **high per-seat pricing for native Enterprise AI add-ons**.
+
+**TriageAI** explores a **pay-per-use serverless add-on / middleware architecture** built around **Human-in-the-Loop** review (avoiding autonomous bots prone to hallucinations):
+
+- **Proposed workflow:** ingests tickets via an authenticated webhook (`source: ZENDESK | GMAIL | API`), classifies urgency, sentiment, and churn risk with **Amazon Bedrock (`amazon.nova-lite-v1:0`)**, drafts a reply grounded in the company's FAQ/PDF knowledge base, and requires human approval before dispatch.
+- **FinOps thesis (low cost by design):** 100% pay-per-use AWS CDK stack (`API Gateway`, `Lambda`, `DynamoDB PAY_PER_REQUEST`, `S3`, `SQS`, `Bedrock Nova Lite`) — **no idle 24/7 compute, no NAT Gateway, and no always-on vector cluster** (using *In-Context Grounding* for lean SMB knowledge bases). Cloud cost scales with ticket volume rather than per-agent seat licenses.
 
 ---
 
@@ -159,7 +164,8 @@ npm run dev
 
 | Dimension | Current Prototype State | Production Evolution (Day 2) |
 |---|---|---|
-| **Outbound Dispatch** | `POST /emails/{id}/approve` persists `approved` in DynamoDB and logs `[DISPATCH][STUB]` | Real outbound connectors via Amazon SES, Zendesk API, or Gmail API |
+| **Triage & Dispatch (Add-on)** | Webhook stores `pending` and classification (`/classify`) is triggered on demand in the UI; `/approve` saves `approved` and logs `[DISPATCH][STUB]` | Automatic ingestion-triggered triage (SQS/EventBridge/Streams) + real outbound connectors (Zendesk API, Amazon SES, or Gmail API) |
+| **Conceptual UI (`frontend/`)** | Landing page ([page.tsx](frontend/app/page.tsx)) and integration toggles (`localStorage`) are conceptual mockups for this fictional product (no real billing, SES, or OAuth) | Real per-tenant OAuth/webhook flows and removal of conceptual lab copy |
 | **Multi-tenancy** | `api` reads Cognito `claims.sub`; other Lambdas and S3 keys operate under `"default"` | Unified `TENANT#<orgId>` partitioning across all Lambdas, webhook credentials, and S3 prefixes |
 | **Frontend Session** | `triageai_session` cookie uses `httpOnly: false`; `/api/auth/me` skips JWT signature check | Server-side BFF with `httpOnly`, `SameSite=Strict` cookies and Cognito JWT verification |
 | **Edge & Webhooks** | Stage-level REST API throttling and Secrets Manager Bearer token | AWS WAF, per-route Usage Plans, and HMAC SHA-256 partner webhook signature validation |

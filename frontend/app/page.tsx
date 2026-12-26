@@ -79,7 +79,7 @@ export default function Home() {
               </div>
               <div>
                 <h3 className="text-lg font-bold text-white">Simulate Email Ingestion</h3>
-                <p className="text-xs text-emerald-400">Triggers a real Webhook for Bedrock triage</p>
+                <p className="text-xs text-emerald-400">Posts a payload to POST /emails/ingest (Bearer token required in AWS)</p>
               </div>
             </div>
 
@@ -207,7 +207,7 @@ export default function Home() {
             Bedrock
           </div>
           <div className="absolute top-[46%] right-[8%] w-14 h-14 rounded-full bg-slate-900/80 border border-white/10 backdrop-blur-md flex items-center justify-center text-emerald-300 font-bold text-xs shadow-lg animate-float">
-            SES
+            SQS
           </div>
           <div className="absolute top-[75%] right-[22%] w-14 h-14 rounded-full bg-slate-900/80 border border-white/10 backdrop-blur-md flex items-center justify-center text-emerald-300 font-bold text-xs shadow-lg animate-float-delayed">
             Webhook
@@ -246,15 +246,13 @@ export default function Home() {
               Start Free Trial
             </Link>
 
-            {/* Avaliações & Trustproof */}
-            <div className="flex items-center gap-3 text-xs sm:text-sm text-slate-400 mt-2">
-              <span className="font-bold text-white flex items-center gap-1">
-                <span className="text-emerald-400">★★★★★</span> 4.9/5
-              </span>
+            {/* Conceptual Prototype Notice */}
+            <div className="flex items-center gap-3 text-xs sm:text-sm text-slate-400 mt-2 flex-wrap justify-center">
+              <span className="font-bold text-emerald-400">Conceptual Product Lab</span>
               <span>•</span>
-              <span>Serverless Architecture on AWS Cloud</span>
+              <span>Serverless Architecture on AWS CDK + Bedrock</span>
               <span>•</span>
-              <span className="text-emerald-400 font-medium">No credit card required</span>
+              <span className="text-slate-300 font-medium">Frugal Pay-per-Use Design</span>
             </div>
           </div>
         </div>
@@ -275,7 +273,7 @@ export default function Home() {
             {
               icon: "⚡",
               title: "Human Control in 1 Click",
-              desc: "Your team reviews, personalizes, and approves the response, which is automatically sent to the customer.",
+              desc: "Your team reviews, personalizes, and approves the grounded draft before dispatch (outbound connector is a stub in this lab).",
             },
             {
               icon: "🛡️",
@@ -356,7 +354,7 @@ export default function Home() {
               {
                 badge: "Team Control",
                 title: "1-Click Approval",
-                desc: "Your team stays in control: review the generated response and click approve to send the email directly to the customer.",
+                desc: "Your team stays in control: review the generated draft and approve it in 1 click (recorded in DynamoDB; outbound dispatch is a stub in this lab).",
                 tag: "Human Approval",
               },
               {
@@ -368,47 +366,17 @@ export default function Home() {
               {
                 badge: "Multichannel Integration",
                 title: "Connects with Your Current Tools",
-                desc: "Receive tickets directly from your website, Gmail, or even basic Zendesk, and reply automatically without paying for expensive Enterprise licenses.",
+                desc: "Ingest tickets from your website, Gmail, or Zendesk webhook and draft grounded replies without paying for expensive Enterprise per-seat AI add-ons.",
                 tag: "Open Integration",
               },
             ].map((feat, idx) => (
               <div
                 key={idx}
-                className="p-6 sm:p-8 rounded-3xl bg-slate-900/70 border border-white/5 backdrop-blur-xl flex flex-col justify-between space-y-6 hover:border-white/10 transition-all shadow-xl group"
+                className="p-6 sm:p-8 rounded-3xl bg-slate-900/70 border border-white/5 backdrop-blur-xl flex flex-col justify-between hover:border-white/10 transition-all shadow-xl group"
               >
-                {/* ── ÁREA RESERVADA PARA IMAGEM / MOCKUP ── */}
-                <div className="w-full h-48 sm:h-56 rounded-2xl bg-slate-950 border border-white/10 overflow-hidden relative flex flex-col justify-between p-4 shadow-inner group-hover:border-white/10 transition-colors">
-                  {/* Mockup Header (Traffic lights) */}
-                  <div className="flex items-center justify-between border-b border-white/5 pb-2">
-                    <div className="flex items-center gap-1.5">
-                      <span className="w-2.5 h-2.5 rounded-full bg-red-500/60" />
-                      <span className="w-2.5 h-2.5 rounded-full bg-yellow-500/60" />
-                      <span className="w-2.5 h-2.5 rounded-full bg-emerald-500/60" />
-                    </div>
-                    <span className="text-[10px] font-mono text-emerald-400/60 uppercase">
-                      preview_mockup_0{idx + 1}.png
-                    </span>
-                  </div>
-
-                  {/* Espaço reservado para inserção de imagem */}
-                  <div className="flex-1 flex flex-col items-center justify-center text-center p-4 border border-dashed border-white/10 rounded-xl m-2 bg-emerald-500/[0.02]">
-                    <div className="w-10 h-10 rounded-full bg-emerald-500/10 flex items-center justify-center text-emerald-400 mb-2">
-                      <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                      </svg>
-                    </div>
-                    <span className="text-xs font-semibold text-slate-300">
-                      Reserved Area for Image / Mockup
-                    </span>
-                    <span className="text-[10px] text-slate-500 mt-0.5">
-                      (Pre-configured container ready for visual asset)
-                    </span>
-                  </div>
-                </div>
-
                 {/* Textos do Recurso */}
                 <div>
-                  <div className="flex items-center justify-between gap-2 mb-2">
+                  <div className="flex items-center justify-between gap-2 mb-3">
                     <span className="text-[11px] font-bold text-emerald-400 uppercase tracking-wider">
                       {feat.badge}
                     </span>
@@ -655,13 +623,13 @@ export default function Home() {
         <div className="max-w-6xl mx-auto">
           <div className="text-center max-w-2xl mx-auto mb-14 space-y-4">
             <span className="inline-flex items-center px-4 py-1.5 rounded-full bg-emerald-500/10 border border-white/10 text-emerald-400 text-xs font-bold uppercase tracking-wider">
-              Plans & Access
+              Conceptual Pricing Tiers (Lab Mockup)
             </span>
             <h2 className="text-3xl sm:text-5xl font-extrabold text-white tracking-tight">
               Plans scaled for <span className="text-emerald-400">your operation</span>
             </h2>
             <p className="text-slate-400 text-sm sm:text-base">
-              Immediate access to triage intelligence with no upfront costs and no credit card required.
+              Illustrative tiers for this fictional SMB add-on concept — no real billing or commercial subscriptions are active in this lab.
             </p>
           </div>
 
@@ -746,9 +714,9 @@ export default function Home() {
                     "Up to 10,000 tickets triaged per month",
                     "Native Zendesk connector (Webhook with Secret Token)",
                     "Corporate connection with Google Workspace",
-                    "Expanded Knowledge Base (unlimited FAQs)",
+                    "In-Context Grounding Knowledge Base (up to 50 active FAQs in lab; vector RAG on Day 2)",
                     "Upload manuals and PDFs with AI extraction",
-                    "Automated response sending via Amazon SES",
+                    "Outbound dispatch connectors (Day-2 roadmap; stub in lab)",
                     "Up to 5 simultaneous agents in the dashboard",
                     "Priority in the Bedrock inference queue",
                   ].map((item, i) => (
@@ -796,7 +764,7 @@ export default function Home() {
                     "Unlimited agents and operators",
                     "Dedicated data isolation in AWS tenant",
                     "Assisted Knowledge Base training",
-                    "Contractual 99.9% availability SLA",
+                    "Production availability SLA (conceptual tier)",
                     "Account manager and support via WhatsApp/Slack",
                   ].map((item, i) => (
                     <div key={i} className="flex items-center gap-2.5 text-xs text-slate-300">
@@ -858,8 +826,8 @@ export default function Home() {
                 a: "You have total control. TriageAI acts as a super-fast assistant: it reads the email, defines the urgency, and writes the perfect reply. However, nothing leaves the system until your agent reviews it in the dashboard and clicks 'Approve'.",
               },
               {
-                q: "Are my customers' emails secure and GDPR/LGPD compliant?",
-                a: "Absolutely. The entire infrastructure runs privately and encrypted on AWS, ensuring full compliance with GDPR. Crucially, your emails and manuals are never used to train public AI models, keeping your corporate secrecy inviolable.",
+                q: "How does the architecture approach data privacy and security?",
+                a: "The lab is built on AWS Serverless primitives with least-privilege IAM, private S3 storage (BLOCK_ALL + TLS), and Amazon Bedrock (which does not use customer prompts to train base models). Full production compliance (such as LGPD/GDPR controls) is scoped for Day-2 hardening.",
               },
               {
                 q: "Will I need to abandon Zendesk, Gmail, or my company's current CRM?",
@@ -976,7 +944,7 @@ export default function Home() {
                 <li><span className="text-slate-400">Amazon DynamoDB</span></li>
                 <li><span className="text-slate-400">AWS Lambda & API Gateway</span></li>
                 <li><span className="text-slate-400">Amazon Cognito</span></li>
-                <li><span className="text-slate-400">Amazon SES</span></li>
+                <li><span className="text-slate-400">Amazon S3 & SQS</span></li>
               </ul>
             </div>
 
@@ -995,7 +963,7 @@ export default function Home() {
 
         {/* Linha Inferior de Copyright */}
         <div className="max-w-6xl mx-auto pt-8 border-t border-white/5 flex flex-col sm:flex-row items-center justify-between gap-4 text-slate-500 text-[11px]">
-          <p>© 2026 TriageAI. All rights reserved. Official AWS Builder Center Submission.</p>
+          <p>© 2026 TriageAI — Independent AWS Serverless Architecture Lab (conceptual product prototype).</p>
           <div className="flex items-center gap-4">
             <span className="hover:text-slate-400">Terms of Use</span>
             <span>•</span>

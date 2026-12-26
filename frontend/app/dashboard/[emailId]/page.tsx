@@ -179,7 +179,7 @@ export default function EmailDetailPage() {
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       await fetchEmail();
-      setSuccessMsg("Response approved by operator and dispatched.");
+      setSuccessMsg("Response approved by operator and saved in DynamoDB (dispatch stub in prototype).");
       setTimeout(() => setSuccessMsg(""), 4000);
     } catch {
       setError("Error approving response.");
@@ -440,7 +440,7 @@ export default function EmailDetailPage() {
                       <svg className="w-3.5 h-3.5 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
                       </svg>
-                      <span className="text-emerald-400 font-medium">Copiado</span>
+                      <span className="text-emerald-400 font-medium">Copied</span>
                     </>
                   ) : (
                     <>
@@ -514,7 +514,7 @@ export default function EmailDetailPage() {
                   ) : (
                     <>
                       <span className="w-2 h-2 rounded-full bg-emerald-400" />
-                      <span className="text-sm font-bold text-emerald-400">✅ Baixo Risco</span>
+                      <span className="text-sm font-bold text-emerald-400">✅ Low Risk</span>
                     </>
                   )}
                 </div>
@@ -535,7 +535,7 @@ export default function EmailDetailPage() {
                         : "text-slate-300"
                     }`}
                   >
-                    {email.confianca ? `${email.confianca} (98%)` : "High (95%)"}
+                    {email.confianca || "—"}
                   </span>
                 </div>
               </div>
@@ -629,7 +629,7 @@ export default function EmailDetailPage() {
                         : "text-emerald-400"
                     }`}
                   >
-                    {email.urgencia || "Baixa"}
+                    {email.urgencia || "—"}
                   </div>
                 </div>
 
@@ -665,14 +665,14 @@ export default function EmailDetailPage() {
                           <svg className="w-3 h-3 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
                           </svg>
-                          <span className="text-emerald-400 font-medium">Copiado</span>
+                          <span className="text-emerald-400 font-medium">Copied</span>
                         </>
                       ) : (
                         <>
                           <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
                           </svg>
-                          <span>Copiar</span>
+                          <span>Copy</span>
                         </>
                       )}
                     </button>
@@ -757,9 +757,9 @@ export default function EmailDetailPage() {
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
                   </svg>
                 </div>
-                <h4 className="text-sm font-bold text-emerald-400">Response Dispatched</h4>
+                <h4 className="text-sm font-bold text-emerald-400">Response Approved</h4>
                 <p className="text-slate-400 text-xs mt-0.5">
-                  Approved by operator and successfully sent to the customer.
+                  Approved by operator and recorded in DynamoDB (outbound dispatch is a stub in this lab).
                 </p>
               </div>
             )}
