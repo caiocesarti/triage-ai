@@ -1,0 +1,80 @@
+name: DevSecOps CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# Deny-all default permissions (least privilege at workflow level)
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: SCA, SAST, Typecheck, Tests & CDK Synth (cdk-nag)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js 22 LTS
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+
+      - name: Install dependencies (deterministic npm ci)
+        shell: bash
+        run: |
+          set -euo pipefail
+          for dir in "." "frontend" "infra" "backend/lambdas/api" "backend/lambdas/classify-and-suggest" "backend/lambdas/email-ingest" "backend/lambdas/faq-processor"; do
+            echo "::group::npm ci ($dir)"
+            (cd "$dir" && npm ci --no-audit --no-fund)
+            echo "::endgroup::"
+          done
+
+      # Runtime SCA gate across every lockfile; devDependencies are tracked continuously via GitHub Dependabot alerts
+      - name: SCA — Runtime dependency audit
+        shell: bash
+        run: |
+          set -euo pipefail
+          for dir in "." "frontend" "infra" "backend/lambdas/api" "backend/lambdas/classify-and-suggest" "backend/lambdas/email-ingest" "backend/lambdas/faq-processor"; do
+            echo "Auditing runtime dependencies in $dir..."
+            (cd "$dir" && npm audit --omit=dev --audit-level=high)
+          done
+
+      - name: SAST — ESLint + eslint-plugin-security
+        run: npm run security:sast
+
+      - name: TypeScript typecheck
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd frontend && npm run typecheck)
+          (cd infra && npx --no-install tsc --noEmit)
+          for fn in api classify-and-suggest email-ingest faq-processor; do
+            echo "Typechecking backend/lambdas/$fn..."
+            (
+              cd "backend/lambdas/$fn"
+              npx --no-install tsc --noEmit --target ES2022 --module commonjs --moduleResolution node --esModuleInterop --skipLibCheck index.ts
+            )
+          done
+
+      - name: Unit tests (Vitest — email-ingest)
+        run: npm test
+
+      - name: IaC validation — Offline CDK synth & cdk-nag
+        env:
+          CDK_DEFAULT_ACCOUNT: "111111111111"
+          CDK_DEFAULT_REGION: "sa-east-1"
+        run: npm run synth -- --quiet

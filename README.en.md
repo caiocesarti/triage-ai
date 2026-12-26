@@ -5,6 +5,11 @@
 <div align="center">
   <img src="frontend/public/logo.webp" alt="TriageAI Logo" width="110" />
   <h1>TriageAI</h1>
+  <p>
+    <a href="https://github.com/caiocesarti/triage-ai/actions/workflows/ci.yml">
+      <img src="https://github.com/caiocesarti/triage-ai/actions/workflows/ci.yml/badge.svg" alt="DevSecOps CI" />
+    </a>
+  </p>
   <p><strong>AI copilot for customer support triage with human approval (Human-in-the-Loop) — Serverless prototype in AWS CDK + Amazon Bedrock</strong></p>
 </div>
 
@@ -101,7 +106,7 @@ Instead of provisioning an always-on managed vector cluster (such as OpenSearch 
 - **Least Privilege IAM:** action-level DynamoDB grants (`PutItem`, `GetItem`, `Query`, `UpdateItem`, `DeleteItem`), S3 permissions scoped to the `uploads/*` prefix (both `api` write and `faq-processor` read), and Bedrock restricted to `bedrock:InvokeModel` on `amazon.nova-lite-v1:0`.
 - **Secure PDF Upload Pipeline:** S3 `BlockPublicAccess.BLOCK_ALL`, `S3_MANAGED`, `enforceSSL: true`, and 30-day lifecycle expiration; direct browser upload via *Presigned POST* enforcing `content-length-range` (`1 byte` to `10 MB`), `Content-Type: application/pdf`, and 5-minute TTL; `ContentLength`, `ContentType`, and `%PDF-` binary magic-byte validation in `faq-processor`.
 - **Webhook & LLM Guardrails:** webhook secret stored in Secrets Manager and verified using `crypto.timingSafeEqual`; explicit `maxTokens` (`1024` / `4096`), strict input truncation (`subject`, `body`, PDF text, FAQ context), and XML delimiters (`<email>`, `<document>`) with tag escaping and anti-prompt-injection instructions.
-- **Local SCA & SAST:** `npm run security:sca` audits all monorepo `package-lock.json` files (`--audit-level=high`), and `npm run security:sast` runs ESLint + `eslint-plugin-security` across backend, infra, and frontend.
+- **SCA, SAST & Automated CI:** `npm run security:sca` audits all monorepo `package-lock.json` files, `npm run security:sast` runs ESLint + `eslint-plugin-security` across backend, infra, and frontend, and [.github/workflows/ci.yml](.github/workflows/ci.yml) enforces the full validation gate on every push/PR (SHA-pinned Actions, `permissions: {}` + `contents: read`, `persist-credentials: false`, deterministic `npm ci`, runtime SCA, SAST, `tsc --noEmit`, Vitest, and offline `cdk synth` with `cdk-nag`).
 - **FinOps Hygiene:** `RemovalPolicy.DESTROY` across DynamoDB, S3 (`autoDeleteObjects: true`), Cognito, Secrets Manager, and CloudWatch Log Groups (7-day retention) to ensure clean `cdk destroy` teardown with zero orphaned resources.
 
 ---
@@ -110,6 +115,7 @@ Instead of provisioning an always-on managed vector cluster (such as OpenSearch 
 
 ```text
 .
+├── .github/workflows/ci.yml    # DevSecOps CI workflow (SCA, SAST, tsc, Vitest & offline cdk synth)
 ├── backend/lambdas/
 │   ├── api/                    # Dashboard CRUD, human approval, and S3 Presigned POST
 │   ├── classify-and-suggest/   # Bedrock classification and FAQ-grounded draft generation
@@ -165,5 +171,5 @@ In the interest of full transparency regarding the current state of this prototy
 - **Edge & partner security:** AWS WAF on API Gateway, per-route usage plans/throttling, and HMAC SHA-256 webhook signature verification for external partners (e.g., Zendesk).
 - **Strict session & tenant isolation:** server-side BFF with `httpOnly` session cookies and Cognito JWT verification, unified `TENANT#<orgId>` partitioning across all Lambdas, and tenant-scoped S3 key prefixes.
 - **Attachment & PDF hardening:** Amazon GuardDuty Malware Protection for S3 with EventBridge quarantine prior to extraction, plus strict page/memory limits against *PDF bombs*.
-- **Reliability, CI/CD & Observability:** automated CI security gate (Gitleaks + SCA + SAST + `cdk-nag` + integration/contract tests), DynamoDB PITR, automated secret rotation, structured telemetry with Bedrock token/cost tracking, and CloudWatch alarms on the SQS DLQ.
+- **Reliability, CD & Observability:** automated AWS deployment pipeline (CD) using GitHub OIDC with isolated environments plus automated integration/contract tests; DynamoDB PITR; automated secret rotation; structured telemetry with Bedrock token/cost tracking; and CloudWatch alarms on the SQS DLQ.
 - **Knowledge Base scaling:** migration to vector RAG (e.g., Amazon Bedrock Knowledge Bases or S3 Vectors) once per-tenant document volume exceeds the practical trade-off of in-context grounding.
