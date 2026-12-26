@@ -13,22 +13,22 @@
   <p><strong>Produto fictício / laboratório Serverless em AWS CDK + Amazon Bedrock — conceito de add-on de triagem com IA de baixo custo (Human-in-the-Loop) para PMEs</strong></p>
 </div>
 
-> **Contexto & FinOps (Transparência):** Projeto conceitual e independente criado para estudo prático — inspirado em um desafio de hackathon AWS (ao qual o Brasil não era elegível, mas que construí por conta própria para aprofundar AWS CDK, Amazon Bedrock, FinOps e DevSecOps). Todos os recursos na AWS foram **intencionalmente destruídos (`cdk destroy`)** para custo ativo zero; a validação contínua ocorre via GitHub Actions offline (`npm ci`, SCA runtime, SAST, `tsc`, Vitest e `cdk synth` + `cdk-nag`).
+> **Contexto:** Projeto conceitual e independente criado para estudo prático — inspirado em um desafio de hackathon AWS (ao qual o Brasil não era elegível, mas que construí por conta própria para praticar AWS CDK, Amazon Bedrock, FinOps e DevSecOps). Todos os recursos na AWS foram **destruídos (`cdk destroy`)** para evitar custos ativos; a validação contínua ocorre via GitHub Actions offline (`npm ci`, SCA runtime, SAST, `tsc`, Vitest e `cdk synth` + `cdk-nag`).
 
 ---
 
-## 🎯 Visão Geral & Tese de Negócio (Frugal Architect)
+## 🎯 Visão Geral
 
 Pequenas e médias empresas que já usam ferramentas consolidadas de suporte (como **Zendesk** ou **Gmail/Workspace**) frequentemente esbarram no **custo elevado dos add-ons nativos de IA**, normalmente cobrados por assento/agente em planos Enterprise.
 
-O **TriageAI** propõe explorar, como laboratório arquitetural, um **add-on / middleware serverless *pay-per-use*** focado em **Human-in-the-Loop** (evitando bots autônomos propensos a alucinação):
+O **TriageAI** explora, como laboratório arquitetural, um **add-on / middleware serverless *pay-per-use*** focado em **Human-in-the-Loop** (evitando bots autônomos propensos a alucinação):
 
 - **Fluxo proposto:** recebe tickets via webhook autenticado (`source: ZENDESK | GMAIL | API`), classifica urgência, sentimento e risco de churn com **Amazon Bedrock (`amazon.nova-lite-v1:0`)**, gera rascunho ancorado na base de FAQ/PDFs e exige aprovação humana no painel.
-- **Tese FinOps (baixo custo por design):** arquitetura 100% *pay-per-use* no CDK (`API Gateway`, `Lambda`, `DynamoDB PAY_PER_REQUEST`, `S3`, `SQS`, `Bedrock Nova Lite`), **sem servidores ociosos 24/7, sem NAT Gateway e sem cluster vetorial fixo** (usando *In-Context Grounding* para bases enxutas). O objetivo é manter o custo variável proporcional ao volume de tickets, e não ao número de licenças/assentos.
+- **Foco em custo (FinOps):** arquitetura *pay-per-use* no CDK (`API Gateway`, `Lambda`, `DynamoDB PAY_PER_REQUEST`, `S3`, `SQS`, `Bedrock Nova Lite`), **sem servidores ligados 24/7, sem NAT Gateway e sem cluster vetorial fixo** (usando *In-Context Grounding* para bases enxutas). A ideia é manter o custo variável proporcional ao volume de tickets, e não ao número de licenças/assentos.
 
 ---
 
-## 🏗️ Arquitetura (100% Fiel ao CDK)
+## 🏗️ Arquitetura
 
 ```mermaid
 flowchart TB
@@ -108,7 +108,7 @@ flowchart TB
 
 ### Componentes Provisionados
 
-| Stack / Módulo | Recursos Reais | Decisão Arquitetural |
+| Stack / Módulo | Recursos | Decisão Arquitetural |
 |---|---|---|
 | `TriageAiAuthStack` | Cognito `UserPool` + `UserPoolClient` | `selfSignUpEnabled: false`, login por e-mail, `preventUserExistenceErrors: true` |
 | `TriageAiDataStack` | DynamoDB (`triageai-main`), S3 (`DocumentBucket`), SQS (`faq-processing` + DLQ) | Single-Table (`TENANT#` / `TICKET#` / `FAQ#`), `PAY_PER_REQUEST`, S3 privado (`BLOCK_ALL`, `enforceSSL`, lifecycle 30d), SQS com `enforceSSL` e DLQ |
@@ -116,11 +116,11 @@ flowchart TB
 | `TriageAiAiStack` | IAM Policy para Amazon Bedrock (`classify-and-suggest` + `faq-processor`) | Centraliza `bedrock:InvokeModel` restrito a `amazon.nova-lite-v1:0` e `inference-profile/us.amazon.nova-lite-v1:0` (`us-east-1`) |
 | `frontend/` | Next.js 16, React 19, Tailwind CSS, TypeScript | Inbox, detalhe de ticket com aprovação humana, CRUD/upload PDF de FAQ e playground de integrações |
 
-> **Decisão Frugal AI (*In-Context Grounding*):** Em vez de manter clusters vetoriais com custo fixo (ex.: OpenSearch Serverless), `classify-and-suggest` consulta as FAQs ativas via `QueryCommand` (teto de 50 itens / 15.000 chars) e injeta o contexto direto no prompt do Nova Lite — zero custo ocioso para bases enxutas, com ponto de extensão desacoplado para RAG vetorial em escala.
+> **Contexto de FAQ (*In-Context Grounding*):** Em vez de manter clusters vetoriais com custo fixo (ex.: OpenSearch Serverless), `classify-and-suggest` consulta as FAQs ativas via `QueryCommand` (teto de 50 itens / 15.000 chars) e injeta o contexto direto no prompt do Nova Lite — evitando custo fixo para bases enxutas, com ponto de extensão para RAG vetorial em escala.
 
 ---
 
-## 🔒 Controles DevSecOps & FinOps
+## 🔒 Segurança, CI & Custos
 
 | Camada | Controle Implementado no Código | Onde Ver |
 |---|---|---|
@@ -128,8 +128,8 @@ flowchart TB
 | **Webhook Auth** | Token no AWS Secrets Manager validado em tempo constante (`crypto.timingSafeEqual`) | [backend/lambdas/email-ingest/index.ts](backend/lambdas/email-ingest/index.ts) |
 | **Upload & PDF** | S3 Presigned POST (`1 byte..10 MB`, `application/pdf`, TTL 5 min) + checagem de tamanho, MIME e magic bytes `%PDF-` antes do `unpdf` | [backend/lambdas/api/index.ts](backend/lambdas/api/index.ts), [backend/lambdas/faq-processor/index.ts](backend/lambdas/faq-processor/index.ts) |
 | **LLM Guardrails** | `maxTokens` (`1024`/`4096`), truncamento de entradas, delimitadores XML (`<email>`, `<document>`) com escape de tags e sem logar corpo bruto do modelo | [backend/lambdas/classify-and-suggest/index.ts](backend/lambdas/classify-and-suggest/index.ts) |
-| **CI Hardened** | Actions pinadas por SHA, `permissions: {}` + `contents: read`, `persist-credentials: false`, `npm ci`, SCA runtime, SAST (`eslint-plugin-security`), `tsc`, Vitest e `cdk synth` offline | [.github/workflows/ci.yml](.github/workflows/ci.yml) |
-| **FinOps** | `RemovalPolicy.DESTROY` em DynamoDB, S3 (`autoDeleteObjects`), Cognito, Secrets Manager e CloudWatch LogGroups (retenção 7 dias) | [infra/lib/data-stack.ts](infra/lib/data-stack.ts), [infra/lib/api-stack.ts](infra/lib/api-stack.ts) |
+| **CI** | Actions pinadas por SHA, `permissions: {}` + `contents: read`, `persist-credentials: false`, `npm ci`, SCA runtime, SAST (`eslint-plugin-security`), `tsc`, Vitest e `cdk synth` offline | [.github/workflows/ci.yml](.github/workflows/ci.yml) |
+| **Custos (FinOps)** | `RemovalPolicy.DESTROY` em DynamoDB, S3 (`autoDeleteObjects`), Cognito, Secrets Manager e CloudWatch LogGroups (retenção 7 dias) | [infra/lib/data-stack.ts](infra/lib/data-stack.ts), [infra/lib/api-stack.ts](infra/lib/api-stack.ts) |
 
 ---
 
