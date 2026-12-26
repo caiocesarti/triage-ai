@@ -6,15 +6,12 @@ import * as s3n from "aws-cdk-lib/aws-s3-notifications";
 import { Construct } from "constructs";
 
 /**
- * DataStack — DynamoDB single-table design para o TriageAI.
+ * DataStack — DynamoDB single-table design, S3 e SQS para o TriageAI.
  *
  * Padrão de chaves (Single-Table Design):
  *   PK: TENANT#<id>   SK: PROFILE               → perfil do tenant
  *   PK: TENANT#<id>   SK: TICKET#<ts>#<id>      → ticket/e-mail recebido
  *   PK: TENANT#<id>   SK: FAQ#<faqId>           → item de FAQ
- *
- * GSI gsi-status: permite consultar e-mails por status (pending/classified/approved/sent)
- * sem fazer table scan.
  */
 export class DataStack extends cdk.Stack {
   public readonly table: dynamodb.Table;
@@ -30,14 +27,6 @@ export class DataStack extends cdk.Stack {
       sortKey: { name: "sk", type: dynamodb.AttributeType.STRING },
       billingMode: dynamodb.BillingMode.PAY_PER_REQUEST, // Sem custo fixo em laboratório
       removalPolicy: cdk.RemovalPolicy.DESTROY, // FinOps — cleanup completo
-    });
-
-    // GSI para consultar e-mails por status sem scan
-    this.table.addGlobalSecondaryIndex({
-      indexName: "gsi-status",
-      partitionKey: { name: "pk", type: dynamodb.AttributeType.STRING },
-      sortKey: { name: "status", type: dynamodb.AttributeType.STRING },
-      projectionType: dynamodb.ProjectionType.ALL,
     });
 
     const allowedOrigins = ["http://localhost:3000"];

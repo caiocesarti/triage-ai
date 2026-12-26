@@ -5,7 +5,6 @@ import * as logs from "aws-cdk-lib/aws-logs";
 import * as nodejs from "aws-cdk-lib/aws-lambda-nodejs";
 import * as dynamodb from "aws-cdk-lib/aws-dynamodb";
 import * as cognito from "aws-cdk-lib/aws-cognito";
-import * as iam from "aws-cdk-lib/aws-iam";
 import * as s3 from "aws-cdk-lib/aws-s3";
 import * as sqs from "aws-cdk-lib/aws-sqs";
 import * as secretsmanager from "aws-cdk-lib/aws-secretsmanager";
@@ -38,6 +37,7 @@ interface ApiStackProps extends cdk.StackProps {
 export class ApiStack extends cdk.Stack {
   public readonly restApi: apigateway.RestApi;
   public readonly classifyFn: lambda.Function;
+  public readonly faqProcessorFn: lambda.Function;
 
   constructor(scope: Construct, id: string, props: ApiStackProps) {
     super(scope, id, props);
@@ -57,7 +57,7 @@ export class ApiStack extends cdk.Stack {
 
     // Bundler config compartilhado
     const lambdaDefaults: Partial<nodejs.NodejsFunctionProps> = {
-      runtime: lambda.Runtime.NODEJS_20_X,
+      runtime: lambda.Runtime.NODEJS_22_X,
       timeout: cdk.Duration.seconds(30),
       memorySize: 256,
       projectRoot: monorepoRoot,
@@ -69,10 +69,10 @@ export class ApiStack extends cdk.Stack {
       bundling: {
         minify: true,
         sourceMap: true,
-        target: "node20",
+        target: "node22",
         // Usar esbuild local, não Docker
         forceDockerBundling: false,
-        // Apenas clients SDK v3 nativos do runtime Node 20 (mantém @aws-sdk/s3-presigned-post no bundle)
+        // Apenas clients SDK v3 nativos do runtime Node 22 (mantém @aws-sdk/s3-presigned-post no bundle)
         externalModules: [
           "@aws-sdk/client-dynamodb",
           "@aws-sdk/lib-dynamodb",
@@ -149,7 +149,7 @@ export class ApiStack extends cdk.Stack {
     });
 
     // 4. FAQ Processor — consome SQS, extrai texto de PDF com unpdf e gera Q&A via Bedrock
-    const faqProcessorFn = new nodejs.NodejsFunction(this, "FaqProcessorFn", {
+    this.faqProcessorFn = new nodejs.NodejsFunction(this, "FaqProcessorFn", {
       ...lambdaDefaults,
       functionName: "triageai-faq-processor",
       logGroup: createLogGroup("FaqProcessor", "triageai-faq-processor"),
@@ -165,7 +165,7 @@ export class ApiStack extends cdk.Stack {
     });
 
     // SQS Event Source — dispara faqProcessorFn ao receber mensagem da fila
-    faqProcessorFn.addEventSource(
+    this.faqProcessorFn.addEventSource(
       new lambdaEventSources.SqsEventSource(faqQueue, {
         batchSize: 1, // Processar um PDF por vez (previsibilidade de custo)
         reportBatchItemFailures: true, // Retenta apenas os itens que falharam
@@ -192,21 +192,11 @@ export class ApiStack extends cdk.Stack {
     // Permite gerar presigned POST — somente no prefixo uploads/
     documentBucket.grantPut(apiFn, "uploads/*");
 
-    // faq-processor: lê S3 (apenas uploads/*), extrai com unpdf e gera Q&A com Bedrock, salva no DynamoDB
-    documentBucket.grantRead(faqProcessorFn, "uploads/*");
-    table.grant(faqProcessorFn, "dynamodb:PutItem");
-    faqProcessorFn.addToRolePolicy(
-      new iam.PolicyStatement({
-        effect: iam.Effect.ALLOW,
-        actions: ["bedrock:InvokeModel"],
-        resources: [
-          "arn:aws:bedrock:us-east-1::foundation-model/amazon.nova-lite-v1:0",
-          `arn:aws:bedrock:us-east-1:${this.account}:inference-profile/us.amazon.nova-lite-v1:0`,
-        ],
-      })
-    );
+    // faq-processor: lê S3 (apenas uploads/*), grava rascunhos no DynamoDB (permissão Bedrock concedida em AiStack)
+    documentBucket.grantRead(this.faqProcessorFn, "uploads/*");
+    table.grant(this.faqProcessorFn, "dynamodb:PutItem");
     // SQS: permissão para consumir a fila
-    faqQueue.grantConsumeMessages(faqProcessorFn);
+    faqQueue.grantConsumeMessages(this.faqProcessorFn);
 
     // --- REST API (V1) ---
 

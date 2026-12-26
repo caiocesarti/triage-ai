@@ -26,57 +26,79 @@ Equipes enxutas de suporte lidam com caixas de entrada cheias de dúvidas repeti
 ## 🏗️ Arquitetura (100% Fiel ao CDK)
 
 ```mermaid
-flowchart TD
-    classDef aws fill:#FF9900,stroke:#232F3E,stroke-width:2px,color:#FFFFFF,font-weight:bold;
-    classDef compute fill:#D18B14,stroke:#232F3E,stroke-width:2px,color:#FFFFFF;
-    classDef database fill:#3334B9,stroke:#232F3E,stroke-width:2px,color:#FFFFFF;
-    classDef ai fill:#01A6A4,stroke:#232F3E,stroke-width:2px,color:#FFFFFF;
-    classDef frontend fill:#E7157B,stroke:#232F3E,stroke-width:2px,color:#FFFFFF;
-    classDef sec fill:#DF3312,stroke:#232F3E,stroke-width:2px,color:#FFFFFF;
+flowchart TB
     classDef actor fill:#111827,stroke:#10B981,stroke-width:2px,color:#10B981,stroke-dasharray:5 5;
+    classDef client fill:#1E293B,stroke:#38BDF8,stroke-width:2px,color:#F8FAFC,font-weight:bold;
+    classDef sec fill:#DD344C,stroke:#232F3E,stroke-width:2px,color:#FFFFFF,font-weight:bold;
+    classDef appint fill:#E7157B,stroke:#232F3E,stroke-width:2px,color:#FFFFFF,font-weight:bold;
+    classDef compute fill:#ED7100,stroke:#232F3E,stroke-width:2px,color:#FFFFFF,font-weight:bold;
+    classDef database fill:#3B48CC,stroke:#232F3E,stroke-width:2px,color:#FFFFFF,font-weight:bold;
+    classDef storage fill:#3F8624,stroke:#232F3E,stroke-width:2px,color:#FFFFFF,font-weight:bold;
+    classDef mgmt fill:#7D2181,stroke:#232F3E,stroke-width:2px,color:#FFFFFF,font-weight:bold;
+    classDef ai fill:#01A88D,stroke:#232F3E,stroke-width:2px,color:#FFFFFF,font-weight:bold;
 
-    Webhook["Sistemas Externos / Webhook"]:::actor
+    Webhook["Sistemas Externos<br/>Webhook B2B"]:::actor
     Operator["Operador de Suporte"]:::actor
+    Frontend["Next.js 16 App Router<br/>Cliente fora do CDK"]:::client
 
-    Frontend["Next.js 16 (App Router)"]:::frontend
-    Cognito["Amazon Cognito<br/>User Pool (sa-east-1)"]:::sec
-    Secrets["AWS Secrets Manager<br/>triageai/webhook-token"]:::sec
-    APIGW["Amazon API Gateway<br/>REST API + Throttling"]:::aws
+    subgraph AWS_SA["AWS Cloud · sa-east-1 (São Paulo)"]
+        direction TB
 
-    subgraph Lambdas["AWS Lambda (Node.js 20 · TypeScript)"]
-        L_Ingest["email-ingest"]:::compute
-        L_Classify["classify-and-suggest"]:::compute
-        L_Api["api"]:::compute
-        L_Faq["faq-processor"]:::compute
+        Cognito["Amazon Cognito<br/>triageai-user-pool<br/>TriageAiAuthStack"]:::sec
+        APIGW["Amazon API Gateway<br/>REST API · stage: prod<br/>10 req/s · burst 20"]:::appint
+        S3[("Amazon S3<br/>DocumentBucket<br/>BLOCK_ALL · SSL · 30d")]:::storage
+        SQS["Amazon SQS<br/>triageai-faq-processing<br/>Visibility 6m · SSL"]:::appint
+        DLQ["Amazon SQS DLQ<br/>maxReceiveCount: 3<br/>Retenção 14d · SSL"]:::appint
+
+        subgraph Lambdas["AWS Lambda · triageai-* (nodejs22.x · TypeScript · esbuild)"]
+            direction LR
+            L_Ingest["email-ingest<br/>256 MB · 30s"]:::compute
+            L_Api["api<br/>256 MB · 60s<br/>CRUD + Presigned POST"]:::compute
+            L_Classify["classify-and-suggest<br/>512 MB · 60s"]:::compute
+            L_Faq["faq-processor<br/>512 MB · 5 min"]:::compute
+        end
+
+        Secrets["AWS Secrets Manager<br/>triageai/webhook-token"]:::sec
+        DDB[("Amazon DynamoDB<br/>triageai-main<br/>Single-Table · PAY_PER_REQUEST")]:::database
+        CW["Amazon CloudWatch Logs<br/>/aws/lambda/triageai-*<br/>4 LogGroups · 7d"]:::mgmt
     end
 
-    DDB[("Amazon DynamoDB<br/>Single-Table + gsi-status")]:::database
-    S3[("Amazon S3<br/>DocumentBucket")]:::aws
-    SQS["Amazon SQS<br/>Queue + DLQ (enforceSSL)"]:::aws
-    Bedrock["Amazon Bedrock<br/>amazon.nova-lite-v1:0 (us-east-1)"]:::ai
+    subgraph AWS_US["AWS Cloud · us-east-1 (Cross-Region)"]
+        Bedrock["Amazon Bedrock Runtime<br/>amazon.nova-lite-v1:0<br/>Converse API"]:::ai
+    end
 
-    Webhook -->|"POST /emails/ingest + Bearer"| APIGW
+    Webhook -->|"POST /emails/ingest<br/>Bearer Token"| APIGW
     Operator --> Frontend
-    Frontend <-->|"Login / JWT"| Cognito
-    Frontend -->|"Cognito JWT"| APIGW
-    Frontend -->|"Presigned POST (PDF)"| S3
+    Frontend <-->|"POST /api/auth/login<br/>InitiateAuth (JWT)"| Cognito
+    Frontend -->|"HTTPS + Cognito JWT"| APIGW
+    Frontend -->|"Presigned POST direto<br/>uploads/*.pdf (≤ 10 MB)"| S3
 
-    APIGW -->|"/emails/ingest"| L_Ingest
-    APIGW -->|"/emails/{id}/classify"| L_Classify
-    APIGW -->|"/emails, /faq, /faq/upload-url"| L_Api
+    Cognito -.->|"Cognito Authorizer<br/>(rotas do painel)"| APIGW
 
-    L_Ingest -->|"GetSecretValue"| Secrets
-    L_Ingest -->|"PutItem"| DDB
-    L_Classify <-->|"Query / UpdateItem"| DDB
-    L_Classify <-->|"Converse API"| Bedrock
-    L_Api <-->|"CRUD"| DDB
-    L_Api -.->|"createPresignedPost"| S3
+    APIGW -->|"POST /emails/ingest<br/>(sem Cognito)"| L_Ingest
+    APIGW -->|"/emails/* · /faq/*<br/>(Cognito)"| L_Api
+    APIGW -->|"POST /emails/{id}/classify<br/>(Cognito)"| L_Classify
+    L_Api -.->|"POST /emails/{id}/classify<br/>(simulate · CLASSIFY_API_URL)"| APIGW
 
-    S3 -->|"ObjectCreated (uploads/*.pdf)"| SQS
-    SQS -->|"BatchSize 1"| L_Faq
-    L_Faq -->|"GetObject + unpdf"| S3
-    L_Faq <-->|"Converse API"| Bedrock
-    L_Faq -->|"PutItem (status=draft)"| DDB
+    S3 -->|"ObjectCreated<br/>uploads/*.pdf"| SQS
+    SQS -.->|"Falha 3x"| DLQ
+    SQS -->|"Event Source<br/>batchSize: 1 · partial batch"| L_Faq
+    L_Faq -->|"HeadObject + GetObject<br/>%PDF- + unpdf"| S3
+
+    L_Ingest -->|"GetSecretValue<br/>timingSafeEqual"| Secrets
+    L_Ingest -->|"PutItem<br/>TICKET# (pending)"| DDB
+    L_Api <-->|"Query / Put<br/>Update / Delete"| DDB
+    L_Classify <-->|"Query (Ticket + ≤ 50 FAQs)<br/>UpdateItem"| DDB
+    L_Faq -->|"PutItem<br/>FAQ# (draft)"| DDB
+
+    Lambdas -.->|"Logs (7d)"| CW
+
+    L_Classify <-->|"Converse API<br/>(IAM: AiStack)"| Bedrock
+    L_Faq <-->|"Converse API<br/>(IAM: AiStack)"| Bedrock
+
+    style AWS_SA fill:none,stroke:#FF9900,stroke-width:2px,stroke-dasharray:6 4,color:#FF9900
+    style AWS_US fill:none,stroke:#01A88D,stroke-width:2px,stroke-dasharray:6 4,color:#01A88D
+    style Lambdas fill:none,stroke:#ED7100,stroke-width:1.5px,color:#ED7100
 ```
 
 ### Componentes Provisionados
@@ -84,9 +106,9 @@ flowchart TD
 | Stack / Módulo | Recursos Reais | Decisão Arquitetural |
 |---|---|---|
 | `TriageAiAuthStack` | Cognito `UserPool` + `UserPoolClient` | `selfSignUpEnabled: false`, login por e-mail, `preventUserExistenceErrors: true` |
-| `TriageAiDataStack` | DynamoDB (`triageai-main` + `gsi-status`), S3 (`DocumentBucket`), SQS (`faq-processing` + DLQ) | Single-Table (`TENANT#` / `TICKET#` / `FAQ#`), `PAY_PER_REQUEST`, S3 privado (`BLOCK_ALL`, `enforceSSL`, lifecycle 30d), SQS com `enforceSSL` e DLQ |
-| `TriageAiApiStack` | API Gateway REST API + 4 Lambdas + Secrets Manager + 4 CloudWatch LogGroups (7d) | Cognito Authorizer nas rotas do painel, Secrets Manager no webhook, throttling (`10 req/s`, burst `20`) |
-| `TriageAiAiStack` | IAM Policy para Amazon Bedrock | Isola `bedrock:InvokeModel` restrito ao modelo `amazon.nova-lite-v1:0` (`us-east-1`) |
+| `TriageAiDataStack` | DynamoDB (`triageai-main`), S3 (`DocumentBucket`), SQS (`faq-processing` + DLQ) | Single-Table (`TENANT#` / `TICKET#` / `FAQ#`), `PAY_PER_REQUEST`, S3 privado (`BLOCK_ALL`, `enforceSSL`, lifecycle 30d), SQS com `enforceSSL` e DLQ |
+| `TriageAiApiStack` | API Gateway REST API (`prod`) + 4 Lambdas (`nodejs22.x`) + Secrets Manager + 4 CloudWatch LogGroups (7d) | Cognito Authorizer nas rotas do painel, Secrets Manager no webhook, throttling (`10 req/s`, burst `20`), `SQSBatchResponse` no `faq-processor` |
+| `TriageAiAiStack` | IAM Policy para Amazon Bedrock (`classify-and-suggest` + `faq-processor`) | Centraliza `bedrock:InvokeModel` restrito a `amazon.nova-lite-v1:0` e `inference-profile/us.amazon.nova-lite-v1:0` (`us-east-1`) |
 | `frontend/` | Next.js 16, React 19, Tailwind CSS, TypeScript | Inbox, detalhe de ticket com aprovação humana, CRUD/upload PDF de FAQ e playground de integrações |
 
 > **Decisão Frugal AI (*In-Context Grounding*):** Em vez de manter clusters vetoriais com custo fixo (ex.: OpenSearch Serverless), `classify-and-suggest` consulta as FAQs ativas via `QueryCommand` (teto de 50 itens / 15.000 chars) e injeta o contexto direto no prompt do Nova Lite — zero custo ocioso para bases enxutas, com ponto de extensão desacoplado para RAG vetorial em escala.

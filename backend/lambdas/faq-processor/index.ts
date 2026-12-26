@@ -5,7 +5,7 @@ import {
 } from "@aws-sdk/client-bedrock-runtime";
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { DynamoDBDocumentClient, PutCommand } from "@aws-sdk/lib-dynamodb";
-import type { SQSEvent } from "aws-lambda";
+import type { SQSBatchItemFailure, SQSBatchResponse, SQSEvent } from "aws-lambda";
 import { extractText } from "unpdf";
 import { randomUUID } from "crypto";
 
@@ -38,30 +38,34 @@ interface FaqPair {
 
 // ---------------------------------------------------------------------------
 // Handler principal — disparado pelo SQS (eventos S3 ObjectCreated)
+// Contrato reportBatchItemFailures: retorna apenas os messageIds que falharam
 // ---------------------------------------------------------------------------
-export const handler = async (event: SQSEvent): Promise<void> => {
+export const handler = async (event: SQSEvent): Promise<SQSBatchResponse> => {
+  const batchItemFailures: SQSBatchItemFailure[] = [];
+
   for (const record of event.Records) {
-    const body = JSON.parse(record.body);
-
-    // O evento S3 fica aninhado dentro do body do SQS
-    const s3Event = body.Records?.[0]?.s3;
-    if (!s3Event) {
-      console.warn("[WARN] Registro SQS sem evento S3 válido, ignorando.", record.body);
-      continue;
-    }
-
-    const bucketName = s3Event.bucket.name as string;
-    const objectKey  = decodeURIComponent((s3Event.object.key as string).replace(/\+/g, " "));
-
-    console.log(`[INFO] Processando documento: s3://${bucketName}/${objectKey}`);
-
     try {
+      const body = JSON.parse(record.body);
+
+      // O evento S3 fica aninhado dentro do body do SQS
+      const s3Event = body.Records?.[0]?.s3;
+      if (!s3Event) {
+        console.warn("[WARN] Registro SQS sem evento S3 válido, ignorando.", record.body);
+        continue;
+      }
+
+      const bucketName = s3Event.bucket.name as string;
+      const objectKey  = decodeURIComponent((s3Event.object.key as string).replace(/\+/g, " "));
+
+      console.log(`[INFO] Processando documento: s3://${bucketName}/${objectKey}`);
       await processDocument(bucketName, objectKey);
     } catch (err) {
-      console.error(`[ERROR] Falha ao processar ${objectKey}:`, err);
-      throw err;
+      console.error(`[ERROR] Falha ao processar mensagem SQS ${record.messageId}:`, err);
+      batchItemFailures.push({ itemIdentifier: record.messageId });
     }
   }
+
+  return { batchItemFailures };
 };
 
 async function processDocument(bucketName: string, objectKey: string): Promise<void> {
