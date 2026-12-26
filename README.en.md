@@ -13,163 +13,133 @@
   <p><strong>AI copilot for customer support triage with human approval (Human-in-the-Loop) — Serverless prototype in AWS CDK + Amazon Bedrock</strong></p>
 </div>
 
-> **Environment Status (FinOps):** This repository is a **functional prototype / architectural lab** built with AWS CDK (TypeScript) and Next.js. All AWS resources were **intentionally torn down (`cdk destroy`)** to keep active cloud spend at zero — the goal of this repository is to showcase serverless architecture decisions, Infrastructure as Code, practical DevSecOps controls, and transparent engineering trade-offs.
+> **Environment Status (FinOps):** Functional prototype / architectural lab built with AWS CDK (TypeScript) and Next.js. All AWS resources were **intentionally torn down (`cdk destroy`)** to maintain zero active cloud spend; continuous validation runs offline via GitHub Actions (`npm ci`, runtime SCA, SAST, `tsc`, Vitest, and `cdk synth` + `cdk-nag`).
 
 ---
 
-## 🎯 Problem & Approach
+## 🎯 Overview
 
-Small support teams frequently face overflowing inboxes filled with repetitive tickets and no systematic prioritization for urgency or churn risk. Rather than deploying autonomous bots prone to hallucinations or prompt injection, **TriageAI** applies a **Human-in-the-Loop** copilot workflow:
-
-1. **Webhook Ingestion (`POST /emails/ingest`):** accepts normalized ticket payloads authenticated with a Bearer token stored in **AWS Secrets Manager**.
-2. **Knowledge Base (FAQ + PDF):** supports manual FAQ entries or direct browser PDF uploads to **Amazon S3** via *Presigned POST*, asynchronously extracted through **Amazon SQS** + Lambda (`unpdf` + Bedrock) strictly as **drafts (`draft`)** awaiting human review.
-3. **Classification & Draft Generation (`POST /emails/{emailId}/classify`):** queries active FAQs from **Amazon DynamoDB** and calls **Amazon Bedrock (`amazon.nova-lite-v1:0`)** to return structured JSON (urgency, category, sentiment, customer name, churn risk, recommended action, and suggested reply).
-4. **Human Approval (`POST /emails/{emailId}/approve`):** an operator reviews, edits, and approves the reply in the Next.js dashboard protected by **Amazon Cognito**.
+Small support teams deal with overflowing inboxes filled with repetitive questions and no systematic urgency or churn-risk triage. Instead of autonomous bots prone to hallucinations, **TriageAI** acts as a **Human-in-the-Loop copilot**: it ingests tickets through an authenticated webhook, classifies urgency, sentiment, and churn risk with **Amazon Bedrock (`amazon.nova-lite-v1:0`)**, drafts a reply grounded in the company's FAQ/PDF knowledge base, and requires human review and approval before any outbound dispatch.
 
 ---
 
-## 🏗️ Architecture (Aligned with Actual CDK Code)
+## 🏗️ Architecture (100% Aligned with CDK Code)
 
 ```mermaid
-graph TD
-    classDef aws fill:#FF9900,stroke:#232F3E,stroke-width:2px,color:white,font-weight:bold;
-    classDef compute fill:#D18B14,stroke:#232F3E,stroke-width:2px,color:white;
-    classDef database fill:#3334B9,stroke:#232F3E,stroke-width:2px,color:white;
-    classDef ai fill:#01A6A4,stroke:#232F3E,stroke-width:2px,color:white;
-    classDef frontend fill:#E7157B,stroke:#232F3E,stroke-width:2px,color:white;
-    classDef sec fill:#DF3312,stroke:#232F3E,stroke-width:2px,color:white;
-    classDef actor fill:#111827,stroke:#10B981,stroke-width:2px,color:#10B981,stroke-dasharray: 5 5;
+flowchart TD
+    classDef aws fill:#FF9900,stroke:#232F3E,stroke-width:2px,color:#FFFFFF,font-weight:bold;
+    classDef compute fill:#D18B14,stroke:#232F3E,stroke-width:2px,color:#FFFFFF;
+    classDef database fill:#3334B9,stroke:#232F3E,stroke-width:2px,color:#FFFFFF;
+    classDef ai fill:#01A6A4,stroke:#232F3E,stroke-width:2px,color:#FFFFFF;
+    classDef frontend fill:#E7157B,stroke:#232F3E,stroke-width:2px,color:#FFFFFF;
+    classDef sec fill:#DF3312,stroke:#232F3E,stroke-width:2px,color:#FFFFFF;
+    classDef actor fill:#111827,stroke:#10B981,stroke-width:2px,color:#10B981,stroke-dasharray:5 5;
 
-    Webhook[External Systems / Webhook] ::: actor
-    Operator[Support Operator] ::: actor
+    Webhook["External Systems / Webhook"]:::actor
+    Operator["Support Operator"]:::actor
 
-    Frontend[Next.js 16 App Router] ::: frontend
-    Cognito[Amazon Cognito\nUser Pool · sa-east-1] ::: sec
-    Secrets[AWS Secrets Manager\ntriageai/webhook-token] ::: sec
-    APIGW[Amazon API Gateway\nREST API + Throttling] ::: aws
+    Frontend["Next.js 16 (App Router)"]:::frontend
+    Cognito["Amazon Cognito<br/>User Pool (sa-east-1)"]:::sec
+    Secrets["AWS Secrets Manager<br/>triageai/webhook-token"]:::sec
+    APIGW["Amazon API Gateway<br/>REST API + Throttling"]:::aws
 
-    subgraph Lambdas ["AWS Lambda (Node.js 20 · TypeScript)"]
-        L_Ingest[email-ingest] ::: compute
-        L_Classify[classify-and-suggest] ::: compute
-        L_Api[api] ::: compute
-        L_Faq[faq-processor] ::: compute
+    subgraph Lambdas["AWS Lambda (Node.js 20 · TypeScript)"]
+        L_Ingest["email-ingest"]:::compute
+        L_Classify["classify-and-suggest"]:::compute
+        L_Api["api"]:::compute
+        L_Faq["faq-processor"]:::compute
     end
 
-    DDB[(Amazon DynamoDB\nSingle-Table + GSI)] ::: database
-    S3[(Amazon S3\nDocumentBucket)] ::: aws
-    SQS[Amazon SQS\nQueue + DLQ] ::: aws
-    Bedrock[Amazon Bedrock\namazon.nova-lite-v1:0 · us-east-1] ::: ai
+    DDB[("Amazon DynamoDB<br/>Single-Table + gsi-status")]:::database
+    S3[("Amazon S3<br/>DocumentBucket")]:::aws
+    SQS["Amazon SQS<br/>Queue + DLQ (enforceSSL)"]:::aws
+    Bedrock["Amazon Bedrock<br/>amazon.nova-lite-v1:0 (us-east-1)"]:::ai
 
-    Webhook -->|POST /emails/ingest + Bearer| APIGW
+    Webhook -->|"POST /emails/ingest + Bearer"| APIGW
     Operator --> Frontend
-    Frontend <-->|Login / JWT| Cognito
-    Frontend -->|Cognito JWT| APIGW
-    Frontend -->|Presigned POST PDF| S3
+    Frontend <-->|"Login / JWT"| Cognito
+    Frontend -->|"Cognito JWT"| APIGW
+    Frontend -->|"Presigned POST (PDF)"| S3
 
-    APIGW -->|/emails/ingest| L_Ingest
-    APIGW -->|/emails/:id/classify| L_Classify
-    APIGW -->|/emails, /faq, /faq/upload-url| L_Api
+    APIGW -->|"/emails/ingest"| L_Ingest
+    APIGW -->|"/emails/{id}/classify"| L_Classify
+    APIGW -->|"/emails, /faq, /faq/upload-url"| L_Api
 
-    L_Ingest -->|GetSecretValue| Secrets
-    L_Ingest -->|PutItem| DDB
-    L_Classify <-->|Query / UpdateItem| DDB
-    L_Classify <-->|Converse API| Bedrock
-    L_Api <-->|CRUD| DDB
-    L_Api -.->|createPresignedPost| S3
+    L_Ingest -->|"GetSecretValue"| Secrets
+    L_Ingest -->|"PutItem"| DDB
+    L_Classify <-->|"Query / UpdateItem"| DDB
+    L_Classify <-->|"Converse API"| Bedrock
+    L_Api <-->|"CRUD"| DDB
+    L_Api -.->|"createPresignedPost"| S3
 
-    S3 -->|ObjectCreated uploads/*.pdf| SQS
-    SQS -->|BatchSize 1| L_Faq
-    L_Faq -->|GetObject + unpdf| S3
-    L_Faq <-->|Converse API| Bedrock
-    L_Faq -->|PutItem status=draft| DDB
+    S3 -->|"ObjectCreated (uploads/*.pdf)"| SQS
+    SQS -->|"BatchSize 1"| L_Faq
+    L_Faq -->|"GetObject + unpdf"| S3
+    L_Faq <-->|"Converse API"| Bedrock
+    L_Faq -->|"PutItem (status=draft)"| DDB
 ```
 
-### Stack & CDK Layout (`infra/`)
+### Provisioned Components
 
-| Layer / Stack | Services / Tech | Key Engineering Decision |
+| Stack / Module | Actual Resources | Engineering Decision |
 |---|---|---|
-| `TriageAiAuthStack` | Amazon Cognito (`UserPool`, `UserPoolClient`) | `selfSignUpEnabled: false`, email sign-in, `preventUserExistenceErrors: true` |
-| `TriageAiDataStack` | DynamoDB (`triageai-main` + `gsi-status`), S3 (`DocumentBucket`), SQS (`faq-processing` + DLQ) | Single-Table Design (`PK=TENANT#<id>`, `SK=TICKET#...` / `FAQ#...`), `PAY_PER_REQUEST`, private S3 with `enforceSSL`, SQS with `enforceSSL` and DLQ |
-| `TriageAiApiStack` | API Gateway REST API + 4 Lambdas (`NodejsFunction`) + Secrets Manager + LogGroups | Cognito Authorizer on dashboard routes, Secrets Manager for webhook auth, baseline throttling (`10 req/s`, burst `20`) |
-| `TriageAiAiStack` | Scoped IAM Policy for Amazon Bedrock | Isolates `bedrock:InvokeModel` strictly to `amazon.nova-lite-v1:0` (`us-east-1`) |
-| `frontend/` | Next.js 16 (App Router), React 19, Tailwind CSS, TypeScript | Inbox dashboard, ticket review screen, FAQ/PDF upload management, and integrations showcase |
+| `TriageAiAuthStack` | Cognito `UserPool` + `UserPoolClient` | `selfSignUpEnabled: false`, email sign-in, `preventUserExistenceErrors: true` |
+| `TriageAiDataStack` | DynamoDB (`triageai-main` + `gsi-status`), S3 (`DocumentBucket`), SQS (`faq-processing` + DLQ) | Single-Table (`TENANT#` / `TICKET#` / `FAQ#`), `PAY_PER_REQUEST`, private S3 (`BLOCK_ALL`, `enforceSSL`, 30d lifecycle), SQS with `enforceSSL` and DLQ |
+| `TriageAiApiStack` | API Gateway REST API + 4 Lambdas + Secrets Manager + 4 CloudWatch LogGroups (7d) | Cognito Authorizer on dashboard routes, Secrets Manager on webhook, throttling (`10 req/s`, burst `20`) |
+| `TriageAiAiStack` | Scoped IAM Policy for Amazon Bedrock | Restricts `bedrock:InvokeModel` strictly to `amazon.nova-lite-v1:0` (`us-east-1`) |
+| `frontend/` | Next.js 16, React 19, Tailwind CSS, TypeScript | Inbox, ticket review & approval view, FAQ CRUD / PDF upload, and integrations playground |
 
-### Architectural Decision: Frugal AI (*In-Context Grounding*)
-
-Instead of provisioning an always-on managed vector cluster (such as OpenSearch Serverless) for an SMB-focused prototype with dozens of FAQs, `classify-and-suggest` fetches active FAQs via DynamoDB `QueryCommand` (capped at 50 items / 15,000 characters) and injects them directly into the **Amazon Nova Lite** prompt. This avoids idle fixed infrastructure costs and simplifies sync mechanics while keeping the architecture decoupled for a future vector RAG upgrade.
+> **Frugal AI Decision (*In-Context Grounding*):** Rather than paying fixed costs for always-on vector clusters (e.g., OpenSearch Serverless), `classify-and-suggest` queries active FAQs via `QueryCommand` (capped at 50 items / 15,000 chars) and injects them directly into the Nova Lite prompt — zero idle spend for SMB-sized knowledge bases, with a decoupled seam for vector RAG at scale.
 
 ---
 
-## 🔒 DevSecOps & FinOps Controls Implemented
+## 🔒 DevSecOps & FinOps Controls
 
-- **IaC Compliance (`cdk-nag`):** `AwsSolutionsChecks` enabled in [infra/bin/triageai.ts](infra/bin/triageai.ts) with resource-scoped, justified acknowledgements (no blanket stack-wide `IAM4`/`IAM5` suppressions).
-- **Least Privilege IAM:** action-level DynamoDB grants (`PutItem`, `GetItem`, `Query`, `UpdateItem`, `DeleteItem`), S3 permissions scoped to the `uploads/*` prefix (both `api` write and `faq-processor` read), and Bedrock restricted to `bedrock:InvokeModel` on `amazon.nova-lite-v1:0`.
-- **Secure PDF Upload Pipeline:** S3 `BlockPublicAccess.BLOCK_ALL`, `S3_MANAGED`, `enforceSSL: true`, and 30-day lifecycle expiration; direct browser upload via *Presigned POST* enforcing `content-length-range` (`1 byte` to `10 MB`), `Content-Type: application/pdf`, and 5-minute TTL; `ContentLength`, `ContentType`, and `%PDF-` binary magic-byte validation in `faq-processor`.
-- **Webhook & LLM Guardrails:** webhook secret stored in Secrets Manager and verified using `crypto.timingSafeEqual`; explicit `maxTokens` (`1024` / `4096`), strict input truncation (`subject`, `body`, PDF text, FAQ context), and XML delimiters (`<email>`, `<document>`) with tag escaping and anti-prompt-injection instructions.
-- **SCA, SAST & Automated CI:** `npm run security:sca` audits all monorepo `package-lock.json` files, `npm run security:sast` runs ESLint + `eslint-plugin-security` across backend, infra, and frontend, and [.github/workflows/ci.yml](.github/workflows/ci.yml) enforces the full validation gate on every push/PR (SHA-pinned Actions, `permissions: {}` + `contents: read`, `persist-credentials: false`, deterministic `npm ci`, runtime SCA, SAST, `tsc --noEmit`, Vitest, and offline `cdk synth` with `cdk-nag`).
-- **FinOps Hygiene:** `RemovalPolicy.DESTROY` across DynamoDB, S3 (`autoDeleteObjects: true`), Cognito, Secrets Manager, and CloudWatch Log Groups (7-day retention) to ensure clean `cdk destroy` teardown with zero orphaned resources.
-
----
-
-## 📁 Repository Structure
-
-```text
-.
-├── .github/workflows/ci.yml    # DevSecOps CI workflow (SCA, SAST, tsc, Vitest & offline cdk synth)
-├── backend/lambdas/
-│   ├── api/                    # Dashboard CRUD, human approval, and S3 Presigned POST
-│   ├── classify-and-suggest/   # Bedrock classification and FAQ-grounded draft generation
-│   ├── email-ingest/           # Webhook ingestion (Secrets Manager + Vitest unit test)
-│   └── faq-processor/          # SQS consumer extracting PDF text (unpdf) into FAQ drafts
-├── frontend/                   # Next.js 16 (App Router) UI + .env.example
-├── infra/                      # AWS CDK (AuthStack, DataStack, ApiStack, AiStack + cdk-nag)
-├── eslint.config.mjs           # SAST ruleset (ESLint 9 + typescript-eslint + eslint-plugin-security)
-└── package.json                # Root script orchestrator (install, synth, test, security:sca, security:sast)
-```
+| Layer | Control Implemented in Code | Where to Inspect |
+|---|---|---|
+| **IaC & IAM** | `cdk-nag` (`AwsSolutionsChecks`) with resource-scoped acknowledgements; action-level DynamoDB grants; S3 scoped to `uploads/*`; Bedrock scoped to `amazon.nova-lite-v1:0` | [infra/bin/triageai.ts](infra/bin/triageai.ts), [infra/lib/api-stack.ts](infra/lib/api-stack.ts) |
+| **Webhook Auth** | Secret stored in AWS Secrets Manager verified with constant-time comparison (`crypto.timingSafeEqual`) | [backend/lambdas/email-ingest/index.ts](backend/lambdas/email-ingest/index.ts) |
+| **Upload & PDF** | S3 Presigned POST (`1 byte..10 MB`, `application/pdf`, 5-min TTL) + size, MIME, and `%PDF-` magic-byte checks prior to `unpdf` | [backend/lambdas/api/index.ts](backend/lambdas/api/index.ts), [backend/lambdas/faq-processor/index.ts](backend/lambdas/faq-processor/index.ts) |
+| **LLM Guardrails** | Explicit `maxTokens` (`1024`/`4096`), input truncation, XML delimiters (`<email>`, `<document>`) with tag escaping, and no raw model body logging | [backend/lambdas/classify-and-suggest/index.ts](backend/lambdas/classify-and-suggest/index.ts) |
+| **Hardened CI** | SHA-pinned Actions, `permissions: {}` + `contents: read`, `persist-credentials: false`, deterministic `npm ci`, runtime SCA, SAST (`eslint-plugin-security`), `tsc`, Vitest, and offline `cdk synth` | [.github/workflows/ci.yml](.github/workflows/ci.yml) |
+| **FinOps** | `RemovalPolicy.DESTROY` across DynamoDB, S3 (`autoDeleteObjects`), Cognito, Secrets Manager, and CloudWatch LogGroups (7-day retention) | [infra/lib/data-stack.ts](infra/lib/data-stack.ts), [infra/lib/api-stack.ts](infra/lib/api-stack.ts) |
 
 ---
 
 ## 🧪 Local Inspection (No AWS Account Required)
 
-> All commands below run locally **without provisioning any AWS resources**.
+```text
+.
+├── .github/workflows/ci.yml    # DevSecOps CI gate (runtime SCA, SAST, tsc, Vitest, offline cdk synth)
+├── backend/lambdas/            # api, classify-and-suggest, email-ingest (+ Vitest suite), faq-processor
+├── frontend/                   # Next.js 16 App Router + .env.example
+├── infra/                      # AWS CDK (AuthStack, DataStack, ApiStack, AiStack + cdk-nag)
+├── eslint.config.mjs           # ESLint 9 + typescript-eslint + eslint-plugin-security
+└── package.json                # Root script orchestrator
+```
 
 ```bash
-# 1. Install dependencies for root and all subprojects
-npm run install:all
+npm run install:all            # Install dependencies across root and all 6 subprojects
+npm test                       # Run email-ingest Vitest unit suite (8 test cases)
+npm run security:sast          # Run eslint-plugin-security SAST (backend, infra, frontend)
+npm run synth                  # Run offline CDK synth + cdk-nag (zero AWS deployment)
 
-# 2. Run the prototype unit test suite for email-ingest (Vitest + aws-sdk-client-mock)
-npm test
-
-# 3. Run DevSecOps checks (multi-package SCA + ESLint SAST)
-npm run security:all
-
-# 4. Synthesize CDK templates and run cdk-nag locally (no deployment)
-npm run synth
-
-# 5. (Optional) Start the Next.js frontend locally for UI inspection
+# Optional: start the Next.js UI locally for visual inspection
 cp frontend/.env.example frontend/.env.local
 npm run dev
 ```
 
 ---
 
-## 📋 Current Status, Known Limitations & Production Roadmap
+## 📋 Current Status, Limitations & Production Roadmap
 
-In the interest of full transparency regarding the current state of this prototype:
+**Testing:** this lab prioritized serverless architecture, IaC, and DevSecOps controls — **no** extensive unit, E2E, or load test suites were executed. A demonstrative unit test suite exists in [backend/lambdas/email-ingest/index.test.ts](backend/lambdas/email-ingest/index.test.ts) (`Vitest` + `aws-sdk-client-mock`, 8 cases).
 
-### Testing Status
-- The primary focus of this lab was **serverless architecture, IaC, and DevSecOps controls** — **no** extensive unit, automated integration, or load test suites were executed across the full stack.
-- A **demonstrative unit test suite** exists in [backend/lambdas/email-ingest/index.test.ts](backend/lambdas/email-ingest/index.test.ts) (`Vitest` + `aws-sdk-client-mock`), validating 8 cases on the ingestion Lambda (CORS, `401` auth rejections, required fields & email validation, payload truncation, DynamoDB persistence, and `500` error handling).
-
-### Known Prototype Limitations
-1. **Outbound dispatch (stub):** `POST /emails/{emailId}/approve` persists the `approved` status in DynamoDB and logs `[DISPATCH][STUB]`. Real outbound connectors (Amazon SES, Zendesk API, Gmail API) are not implemented.
-2. **Partial multi-tenancy:** `api` derives `tenantId` from Cognito `claims.sub`, whereas `email-ingest`, `classify-and-suggest`, and `faq-processor` operate on a single `"default"` prototype tenant (and S3 upload keys `uploads/<uuid>.pdf` are not tenant-prefixed).
-3. **Frontend session cookie:** `triageai_session` uses `httpOnly: false` for prototype simplicity, and `/api/auth/me` does not verify JWT signature/expiration server-side.
-4. **Demo/simulator routes after auth hardening:** following the addition of Secrets Manager auth on `/emails/ingest` and Cognito Authorizer on `/emails/{id}/classify`, helper demo endpoints (`/api/ingest`, `/api/emails/[emailId]/classify`, and `POST /emails/simulate`) require credential forwarding or direct internal invocation to run end-to-end.
-
-### What Production (Day 2) Would Add
-- **Edge & partner security:** AWS WAF on API Gateway, per-route usage plans/throttling, and HMAC SHA-256 webhook signature verification for external partners (e.g., Zendesk).
-- **Strict session & tenant isolation:** server-side BFF with `httpOnly` session cookies and Cognito JWT verification, unified `TENANT#<orgId>` partitioning across all Lambdas, and tenant-scoped S3 key prefixes.
-- **Attachment & PDF hardening:** Amazon GuardDuty Malware Protection for S3 with EventBridge quarantine prior to extraction, plus strict page/memory limits against *PDF bombs*.
-- **Reliability, CD & Observability:** automated AWS deployment pipeline (CD) using GitHub OIDC with isolated environments plus automated integration/contract tests; DynamoDB PITR; automated secret rotation; structured telemetry with Bedrock token/cost tracking; and CloudWatch alarms on the SQS DLQ.
-- **Knowledge Base scaling:** migration to vector RAG (e.g., Amazon Bedrock Knowledge Bases or S3 Vectors) once per-tenant document volume exceeds the practical trade-off of in-context grounding.
+| Dimension | Current Prototype State | Production Evolution (Day 2) |
+|---|---|---|
+| **Outbound Dispatch** | `POST /emails/{id}/approve` persists `approved` in DynamoDB and logs `[DISPATCH][STUB]` | Real outbound connectors via Amazon SES, Zendesk API, or Gmail API |
+| **Multi-tenancy** | `api` reads Cognito `claims.sub`; other Lambdas and S3 keys operate under `"default"` | Unified `TENANT#<orgId>` partitioning across all Lambdas, webhook credentials, and S3 prefixes |
+| **Frontend Session** | `triageai_session` cookie uses `httpOnly: false`; `/api/auth/me` skips JWT signature check | Server-side BFF with `httpOnly`, `SameSite=Strict` cookies and Cognito JWT verification |
+| **Edge & Webhooks** | Stage-level REST API throttling and Secrets Manager Bearer token | AWS WAF, per-route Usage Plans, and HMAC SHA-256 partner webhook signature validation |
+| **PDF Security** | Size (10 MB), MIME, and `%PDF-` magic-byte checks | Amazon GuardDuty Malware Protection for S3 + EventBridge quarantine + strict page/memory caps |
+| **Operations & Scale** | Automated offline CI, in-context grounding (50-FAQ cap), and `DESTROY` FinOps policy | OIDC-based CD, integration/contract tests, DynamoDB PITR, token/DLQ telemetry, and vector RAG on demand |
